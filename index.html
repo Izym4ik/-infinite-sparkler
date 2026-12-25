@@ -1021,308 +1021,314 @@
         };
     </script>
 
-    <!-- Модуль онлайн-кімнати (Ably Pub/Sub, без Firebase Auth) -->
-    <script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
-    <script>
-        (function () {
-            // Вставте сюди ваш публічний (subscribe/publish) ключ Ably з Ably Dashboard -> API Keys
-            // Формат зазвичай: "XXXX.YYYY:ZZZZ"
-            const ABLY_API_KEY = 'ww0JvQ.mPteJA:wR1YkbRewUBI8w77b-o8LgVIFl4DT0-Ay54nPdG29Bs';
+    <!-- Модуль онлайн-кімнати (Ably @ably/pubsub-device ESM, без Firebase Auth) -->
+    <script type="module">
+        import { Realtime } from "https://esm.sh/@ably/pubsub-device@3";
 
-            const clientId = 'user_' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
+        // Вставте сюди ваш публічний (publish/subscribe) ключ Ably з Ably Dashboard -> API Keys
+        // Формат зазвичай: "XXXX.YYYY:ZZZZ"
+        const ABLY_API_KEY = 'YOUR_ABLY_PUBLISH_SUBSCRIBE_KEY';
 
-            let ablyClient = null;
-            let currentChannel = null;
-            let currentRoomCode = null;
-            let lastSentTime = 0;
-            let heartbeatTimer = null;
-            let cleanupTimer = null;
+        const clientId = 'user_' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
 
-            function setRoomStatus(text, isError = false) {
-                roomStatusMsg.textContent = text;
-                roomStatusMsg.className = `mt-3 text-xs text-center min-h-[1rem] ${isError ? 'text-rose-300' : 'text-amber-200/90'}`;
+        let ablyClient = null;
+        let currentChannel = null;
+        let currentRoomCode = null;
+        let lastSentTime = 0;
+        let heartbeatTimer = null;
+        let cleanupTimer = null;
+
+        function setRoomStatus(text, isError = false) {
+            roomStatusMsg.textContent = text;
+            roomStatusMsg.className = `mt-3 text-xs text-center min-h-[1rem] ${isError ? 'text-rose-300' : 'text-amber-200/90'}`;
+        }
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 6; i++) {
+                code += chars[Math.floor(Math.random() * chars.length)];
             }
+            return code;
+        }
 
-            function generateRoomCode() {
-                const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-                let code = '';
-                for (let i = 0; i < 6; i++) {
-                    code += chars[Math.floor(Math.random() * chars.length)];
-                }
-                return code;
+        function copyTextFallback(text) {
+            const temp = document.createElement('textarea');
+            temp.value = text;
+            temp.style.position = 'fixed';
+            temp.style.opacity = '0';
+            document.body.appendChild(temp);
+            temp.select();
+            try {
+                document.execCommand('copy');
+                return true;
+            } catch {
+                return false;
+            } finally {
+                document.body.removeChild(temp);
             }
+        }
 
-            function copyTextFallback(text) {
-                const temp = document.createElement('textarea');
-                temp.value = text;
-                temp.style.position = 'fixed';
-                temp.style.opacity = '0';
-                document.body.appendChild(temp);
-                temp.select();
-                try {
-                    document.execCommand('copy');
-                    return true;
-                } catch {
-                    return false;
-                } finally {
-                    document.body.removeChild(temp);
-                }
+        function getPlayerName() {
+            const raw = (playerNameInput.value || '').trim();
+            return raw ? raw.slice(0, 16) : 'Друг';
+        }
+
+        function updateRoomUI() {
+            const totalOnline = 1 + remotePeers.size;
+            roomCountBadge.textContent = totalOnline;
+            activeRoomCount.textContent = totalOnline;
+
+            if (currentRoomCode) {
+                roomDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]';
+                roomBtnLabel.textContent = 'Онлайн';
+                roomCopyBadge.classList.remove('hidden');
+                roomCodeBadgeText.textContent = currentRoomCode;
+                activeRoomCode.textContent = currentRoomCode;
+                roomJoinView.classList.add('hidden');
+                roomActiveView.classList.remove('hidden');
+            } else {
+                roomDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+                roomBtnLabel.textContent = 'Кімната';
+                roomCopyBadge.classList.add('hidden');
+                roomJoinView.classList.remove('hidden');
+                roomActiveView.classList.add('hidden');
             }
+        }
 
-            function getPlayerName() {
-                const raw = (playerNameInput.value || '').trim();
-                return raw ? raw.slice(0, 16) : 'Друг';
+        function ensureAblyClient() {
+            if (!ABLY_API_KEY || ABLY_API_KEY === 'YOUR_ABLY_PUBLISH_SUBSCRIBE_KEY') {
+                setRoomStatus('Вкажи ABLY_API_KEY у коді index.html', true);
+                return null;
             }
-
-            function updateRoomUI() {
-                const totalOnline = 1 + remotePeers.size;
-                roomCountBadge.textContent = totalOnline;
-                activeRoomCount.textContent = totalOnline;
-
-                if (currentRoomCode) {
-                    roomDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]';
-                    roomBtnLabel.textContent = 'Онлайн';
-                    roomCopyBadge.classList.remove('hidden');
-                    roomCodeBadgeText.textContent = currentRoomCode;
-                    activeRoomCode.textContent = currentRoomCode;
-                    roomJoinView.classList.add('hidden');
-                    roomActiveView.classList.remove('hidden');
-                } else {
-                    roomDot.className = 'w-2 h-2 rounded-full bg-slate-400';
-                    roomBtnLabel.textContent = 'Кімната';
-                    roomCopyBadge.classList.add('hidden');
-                    roomJoinView.classList.remove('hidden');
-                    roomActiveView.classList.add('hidden');
-                }
-            }
-
-            function ensureAblyClient() {
-                if (!ABLY_API_KEY || ABLY_API_KEY === 'YOUR_ABLY_PUBLISH_SUBSCRIBE_KEY') {
-                    setRoomStatus('Вкажи ABLY_API_KEY у коді index.html', true);
-                    return null;
-                }
-                if (typeof Ably === 'undefined') {
-                    setRoomStatus('Не завантажився SDK Ably', true);
-                    return null;
-                }
-                if (!ablyClient) {
-                    ablyClient = new Ably.Realtime({
-                        key: ABLY_API_KEY,
-                        clientId
-                    });
+            if (!ablyClient) {
+                ablyClient = new Realtime({
+                    key: ABLY_API_KEY,
+                    clientId
+                });
+                if (ablyClient.connection && typeof ablyClient.connection.on === 'function') {
                     ablyClient.connection.on('failed', () => {
                         setRoomStatus('Помилка з’єднання з Ably', true);
                     });
                 }
-                return ablyClient;
             }
+            return ablyClient;
+        }
 
-            function upsertRemotePeer(senderId, data) {
-                if (!senderId || senderId === clientId) return;
-                const now = Date.now();
-                if (data && data.type === 'leave') {
-                    remotePeers.delete(senderId);
-                    updateRoomUI();
-                    return;
-                }
-                if (!data) return;
-
-                const existing = remotePeers.get(senderId);
-                if (existing) {
-                    const justLit = !existing.isLit && !!data.isLit;
-                    existing.name = data.name || 'Друг';
-                    existing.nx = typeof data.nx === 'number' ? data.nx : 0.5;
-                    existing.ny = typeof data.ny === 'number' ? data.ny : 0.44;
-                    existing.isLit = !!data.isLit;
-                    existing.theme = data.theme || 'gold';
-                    existing.intensity = typeof data.intensity === 'number' ? data.intensity : 1.2;
-                    existing.lastSeen = now;
-                    if (justLit) {
-                        spawnSparks(28, true, existing.tipX, existing.tipY, existing.theme, existing.intensity);
-                    }
-                } else {
-                    const px = (typeof data.nx === 'number' ? data.nx : 0.5) * width;
-                    const py = (typeof data.ny === 'number' ? data.ny : 0.44) * height;
-                    remotePeers.set(senderId, {
-                        name: data.name || 'Друг',
-                        nx: typeof data.nx === 'number' ? data.nx : 0.5,
-                        ny: typeof data.ny === 'number' ? data.ny : 0.44,
-                        tipX: px,
-                        tipY: py,
-                        vx: 0,
-                        vy: 0,
-                        angle: 0,
-                        isLit: !!data.isLit,
-                        burnBrightness: data.isLit ? 1 : 0,
-                        theme: data.theme || 'gold',
-                        intensity: typeof data.intensity === 'number' ? data.intensity : 1.2,
-                        lastSeen: now
-                    });
-                }
+        function upsertRemotePeer(senderId, data) {
+            if (!senderId || senderId === clientId) return;
+            const now = Date.now();
+            if (data && data.type === 'leave') {
+                remotePeers.delete(senderId);
                 updateRoomUI();
+                return;
             }
+            if (!data) return;
 
-            function publishMyState(force = false, type = 'state') {
-                if (!currentRoomCode || !currentChannel) return;
-                const now = Date.now();
-                if (!force && type === 'state' && now - lastSentTime < 85) return;
-                lastSentTime = now;
-
-                const payload = type === 'leave'
-                    ? { type: 'leave', senderId: clientId, updatedAt: now }
-                    : {
-                        type: 'state',
-                        senderId: clientId,
-                        name: getPlayerName(),
-                        nx: Number((sparkler.tipX / Math.max(1, width)).toFixed(4)),
-                        ny: Number((sparkler.tipY / Math.max(1, height)).toFixed(4)),
-                        isLit: !!isLit,
-                        theme: currentTheme,
-                        intensity: Number(intensity.toFixed(2)),
-                        updatedAt: now
-                    };
-
-                currentChannel.publish('peer', payload, (err) => {
-                    if (err) {
-                        console.warn('Ably publish error:', err);
-                    }
+            const existing = remotePeers.get(senderId);
+            if (existing) {
+                const justLit = !existing.isLit && !!data.isLit;
+                existing.name = data.name || 'Друг';
+                existing.nx = typeof data.nx === 'number' ? data.nx : 0.5;
+                existing.ny = typeof data.ny === 'number' ? data.ny : 0.44;
+                existing.isLit = !!data.isLit;
+                existing.theme = data.theme || 'gold';
+                existing.intensity = typeof data.intensity === 'number' ? data.intensity : 1.2;
+                existing.lastSeen = now;
+                if (justLit) {
+                    spawnSparks(28, true, existing.tipX, existing.tipY, existing.theme, existing.intensity);
+                }
+            } else {
+                const px = (typeof data.nx === 'number' ? data.nx : 0.5) * width;
+                const py = (typeof data.ny === 'number' ? data.ny : 0.44) * height;
+                remotePeers.set(senderId, {
+                    name: data.name || 'Друг',
+                    nx: typeof data.nx === 'number' ? data.nx : 0.5,
+                    ny: typeof data.ny === 'number' ? data.ny : 0.44,
+                    tipX: px,
+                    tipY: py,
+                    vx: 0,
+                    vy: 0,
+                    angle: 0,
+                    isLit: !!data.isLit,
+                    burnBrightness: data.isLit ? 1 : 0,
+                    theme: data.theme || 'gold',
+                    intensity: typeof data.intensity === 'number' ? data.intensity : 1.2,
+                    lastSeen: now
                 });
             }
+            updateRoomUI();
+        }
 
-            window.onRoomStateChange = (force = false) => {
-                publishMyState(force, 'state');
-            };
+        function publishMyState(force = false, type = 'state') {
+            if (!currentRoomCode || !currentChannel) return;
+            const now = Date.now();
+            if (!force && type === 'state' && now - lastSentTime < 85) return;
+            lastSentTime = now;
 
-            function joinRoom(code) {
-                const cleanCode = (code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-                if (cleanCode.length < 4) {
-                    setRoomStatus('Введи коректний код кімнати (4–6 символів)', true);
-                    return;
-                }
+            const payload = type === 'leave'
+                ? { type: 'leave', senderId: clientId, updatedAt: now }
+                : {
+                    type: 'state',
+                    senderId: clientId,
+                    name: getPlayerName(),
+                    nx: Number((sparkler.tipX / Math.max(1, width)).toFixed(4)),
+                    ny: Number((sparkler.tipY / Math.max(1, height)).toFixed(4)),
+                    isLit: !!isLit,
+                    theme: currentTheme,
+                    intensity: Number(intensity.toFixed(2)),
+                    updatedAt: now
+                };
 
-                const client = ensureAblyClient();
-                if (!client) return;
+            Promise.resolve(currentChannel.publish('peer', payload)).catch((err) => {
+                console.warn('Ably publish error:', err);
+            });
+        }
 
-                setRoomStatus('Підключення до Ably...');
+        window.onRoomStateChange = (force = false) => {
+            publishMyState(force, 'state');
+        };
 
-                if (currentChannel) {
-                    publishMyState(true, 'leave');
-                    currentChannel.unsubscribe();
-                    currentChannel = null;
-                }
-                if (heartbeatTimer) clearInterval(heartbeatTimer);
-                if (cleanupTimer) clearInterval(cleanupTimer);
+        async function joinRoom(code) {
+            const cleanCode = (code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (cleanCode.length < 4) {
+                setRoomStatus('Введи коректний код кімнати (4–6 символів)', true);
+                return;
+            }
 
-                remotePeers.clear();
-                currentRoomCode = cleanCode;
-                updateRoomUI();
+            const client = ensureAblyClient();
+            if (!client) return;
 
-                const channelName = `sparkler-room-${currentRoomCode}`;
-                currentChannel = client.channels.get(channelName);
+            setRoomStatus('Підключення до Ably...');
 
-                currentChannel.subscribe('peer', (msg) => {
+            if (currentChannel) {
+                publishMyState(true, 'leave');
+                try {
+                    if (typeof currentChannel.unsubscribe === 'function') {
+                        await currentChannel.unsubscribe();
+                    }
+                } catch {}
+                currentChannel = null;
+            }
+            if (heartbeatTimer) clearInterval(heartbeatTimer);
+            if (cleanupTimer) clearInterval(cleanupTimer);
+
+            remotePeers.clear();
+            currentRoomCode = cleanCode;
+            updateRoomUI();
+
+            const channelName = `sparkler-room-${currentRoomCode}`;
+            currentChannel = client.channels.get(channelName);
+
+            try {
+                await currentChannel.subscribe('peer', (msg) => {
                     const data = msg.data || {};
                     const senderId = data.senderId || msg.clientId;
                     upsertRemotePeer(senderId, data);
                 });
 
-                currentChannel.attach((err) => {
-                    if (err) {
-                        console.warn('Ably attach error:', err);
-                        setRoomStatus(`Помилка каналу: ${err.code || 'не вдалося підключитися'}`, true);
-                        return;
+                if (typeof currentChannel.attach === 'function') {
+                    await currentChannel.attach();
+                }
+
+                setRoomStatus(`Ти в кімнаті ${currentRoomCode}`);
+                publishMyState(true, 'state');
+            } catch (err) {
+                console.warn('Ably attach/subscribe error:', err);
+                setRoomStatus(`Помилка каналу: ${err?.code || err?.message || 'не вдалося підключитися'}`, true);
+                return;
+            }
+
+            heartbeatTimer = setInterval(() => {
+                publishMyState(true, 'state');
+            }, 3500);
+
+            cleanupTimer = setInterval(() => {
+                const now = Date.now();
+                let changed = false;
+                remotePeers.forEach((peer, id) => {
+                    if (now - peer.lastSeen > PEER_TIMEOUT_MS) {
+                        remotePeers.delete(id);
+                        changed = true;
                     }
-                    setRoomStatus(`Ти в кімнаті ${currentRoomCode}`);
-                    publishMyState(true, 'state');
                 });
+                if (changed) updateRoomUI();
+            }, 2500);
+        }
 
-                heartbeatTimer = setInterval(() => {
-                    publishMyState(true, 'state');
-                }, 3500);
+        async function leaveRoom() {
+            const oldCode = currentRoomCode;
+            currentRoomCode = null;
 
-                cleanupTimer = setInterval(() => {
-                    const now = Date.now();
-                    let changed = false;
-                    remotePeers.forEach((peer, id) => {
-                        if (now - peer.lastSeen > PEER_TIMEOUT_MS) {
-                            remotePeers.delete(id);
-                            changed = true;
-                        }
-                    });
-                    if (changed) updateRoomUI();
-                }, 2500);
+            if (heartbeatTimer) {
+                clearInterval(heartbeatTimer);
+                heartbeatTimer = null;
+            }
+            if (cleanupTimer) {
+                clearInterval(cleanupTimer);
+                cleanupTimer = null;
+            }
+            if (currentChannel) {
+                if (oldCode) publishMyState(true, 'leave');
+                try {
+                    if (typeof currentChannel.unsubscribe === 'function') {
+                        await currentChannel.unsubscribe();
+                    }
+                } catch {}
+                currentChannel = null;
             }
 
-            function leaveRoom() {
-                const oldCode = currentRoomCode;
-                currentRoomCode = null;
+            remotePeers.clear();
+            updateRoomUI();
+            setRoomStatus('Ти вийшов із кімнати');
+        }
 
-                if (heartbeatTimer) {
-                    clearInterval(heartbeatTimer);
-                    heartbeatTimer = null;
-                }
-                if (cleanupTimer) {
-                    clearInterval(cleanupTimer);
-                    cleanupTimer = null;
-                }
-                if (currentChannel) {
-                    if (oldCode) publishMyState(true, 'leave');
-                    currentChannel.unsubscribe();
-                    currentChannel = null;
-                }
+        // Відправка позиції під час руху курсора / пальця
+        canvas.addEventListener('mousemove', () => {
+            if (currentRoomCode) publishMyState(false, 'state');
+        });
+        canvas.addEventListener('touchmove', () => {
+            if (currentRoomCode) publishMyState(false, 'state');
+        }, { passive: true });
 
-                remotePeers.clear();
-                updateRoomUI();
-                setRoomStatus('Ти вийшов із кімнати');
+        // Події модального вікна та кнопок кімнати
+        openRoomBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            roomModal.classList.remove('hidden');
+            setRoomStatus('');
+        });
+        closeRoomModal.addEventListener('click', () => roomModal.classList.add('hidden'));
+        roomModal.addEventListener('click', (e) => {
+            if (e.target === roomModal) roomModal.classList.add('hidden');
+        });
+
+        createRoomBtn.addEventListener('click', () => joinRoom(generateRoomCode()));
+        joinRoomBtn.addEventListener('click', () => joinRoom(roomCodeInput.value));
+        roomCodeInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') joinRoom(roomCodeInput.value);
+        });
+        leaveRoomBtn.addEventListener('click', leaveRoom);
+
+        const handleCopyCode = () => {
+            if (!currentRoomCode) return;
+            if (copyTextFallback(currentRoomCode)) {
+                setRoomStatus('Код скопійовано!');
+                const orig = copyRoomCodeBtn.textContent;
+                copyRoomCodeBtn.textContent = 'Скопійовано!';
+                setTimeout(() => { copyRoomCodeBtn.textContent = orig; }, 1500);
             }
+        };
+        copyRoomCodeBtn.addEventListener('click', handleCopyCode);
+        roomCopyBadge.addEventListener('click', (e) => {
+            e.stopPropagation();
+            handleCopyCode();
+        });
 
-            // Відправка позиції під час руху курсора / пальця
-            canvas.addEventListener('mousemove', () => {
-                if (currentRoomCode) publishMyState(false, 'state');
-            });
-            canvas.addEventListener('touchmove', () => {
-                if (currentRoomCode) publishMyState(false, 'state');
-            }, { passive: true });
-
-            // Події модального вікна та кнопок кімнати
-            openRoomBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                roomModal.classList.remove('hidden');
-                setRoomStatus('');
-            });
-            closeRoomModal.addEventListener('click', () => roomModal.classList.add('hidden'));
-            roomModal.addEventListener('click', (e) => {
-                if (e.target === roomModal) roomModal.classList.add('hidden');
-            });
-
-            createRoomBtn.addEventListener('click', () => joinRoom(generateRoomCode()));
-            joinRoomBtn.addEventListener('click', () => joinRoom(roomCodeInput.value));
-            roomCodeInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') joinRoom(roomCodeInput.value);
-            });
-            leaveRoomBtn.addEventListener('click', leaveRoom);
-
-            const handleCopyCode = () => {
-                if (!currentRoomCode) return;
-                if (copyTextFallback(currentRoomCode)) {
-                    setRoomStatus('Код скопійовано!');
-                    const orig = copyRoomCodeBtn.textContent;
-                    copyRoomCodeBtn.textContent = 'Скопійовано!';
-                    setTimeout(() => { copyRoomCodeBtn.textContent = orig; }, 1500);
-                }
-            };
-            copyRoomCodeBtn.addEventListener('click', handleCopyCode);
-            roomCopyBadge.addEventListener('click', (e) => {
-                e.stopPropagation();
-                handleCopyCode();
-            });
-
-            window.addEventListener('beforeunload', () => {
-                if (currentRoomCode && currentChannel) {
-                    publishMyState(true, 'leave');
-                }
-            });
-        })();
+        window.addEventListener('beforeunload', () => {
+            if (currentRoomCode && currentChannel) {
+                publishMyState(true, 'leave');
+            }
+        });
     </script>
 </body>
 </html>
