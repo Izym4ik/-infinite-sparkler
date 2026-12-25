@@ -12,15 +12,18 @@
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
     <style>
         /* Базові стилі та налаштування шрифтів */
-        body {
+        html, body {
             margin: 0;
             padding: 0;
+            width: 100%;
+            height: 100dvh;
             overflow: hidden;
             background-color: #05070e;
             font-family: 'Inter', sans-serif;
             touch-action: none; /* Запобігає прокрутці на мобільних при взаємодії */
             user-select: none;
             -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
         }
 
         .font-serif-title {
@@ -30,9 +33,31 @@
         /* Повноекранний Canvas */
         #sparklerCanvas {
             display: block;
-            width: 100vw;
-            height: 100vh;
+            width: 100%;
+            height: 100dvh;
             cursor: pointer;
+        }
+
+        /* Дозволяємо ввід тексту та прокрутку всередині модального вікна на мобільних */
+        #roomModal {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-top: max(1rem, env(safe-area-inset-top));
+            padding-bottom: max(1rem, env(safe-area-inset-bottom));
+        }
+
+        #roomModal input {
+            user-select: text;
+            -webkit-user-select: text;
+            font-size: 16px; /* Запобігає авто-зуму iOS/Android Chrome */
+        }
+
+        .safe-top {
+            top: max(1rem, env(safe-area-inset-top));
+        }
+
+        .safe-bottom {
+            padding-bottom: env(safe-area-inset-bottom);
         }
 
         /* Стилізація повзунка інтенсивності */
@@ -96,7 +121,7 @@
     <canvas id="sparklerCanvas"></canvas>
 
     <!-- Верхній атмосферний напис -->
-    <header id="pageHeader" class="fixed top-6 sm:top-10 left-0 right-0 flex flex-col items-center justify-center pointer-events-none z-10 px-4 text-center transition-opacity duration-500">
+    <header id="pageHeader" class="fixed safe-top sm:top-10 left-0 right-0 flex flex-col items-center justify-center pointer-events-none z-10 px-4 text-center transition-opacity duration-500">
         <h1 class="font-serif-title text-2xl sm:text-4xl md:text-5xl font-medium tracking-wide text-amber-50/95 drop-shadow-[0_0_20px_rgba(255,215,120,0.35)]">
             Загадай бажання — вогник не згасне
         </h1>
@@ -113,7 +138,7 @@
     </button>
 
     <!-- Верхній лівий бейдж онлайн-кімнати -->
-    <div id="roomHud" class="fixed top-5 left-5 z-20 flex items-center gap-2 transition-opacity duration-500">
+    <div id="roomHud" class="fixed safe-top left-4 sm:left-5 z-20 flex items-center gap-2 transition-opacity duration-500">
         <button id="openRoomBtn" class="glass-panel px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium text-amber-50/90 hover:bg-white/15 transition-all duration-200 flex items-center gap-2 active:scale-95">
             <span id="roomDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
             <span id="roomBtnLabel">Кімната</span>
@@ -127,7 +152,7 @@
 
     <!-- Модальне вікно онлайн-кімнати -->
     <div id="roomModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
-        <div class="glass-panel w-full max-w-sm rounded-3xl p-6 text-white relative">
+        <div class="glass-panel w-full max-w-sm rounded-3xl p-5 sm:p-6 text-white relative my-auto max-h-[88dvh] overflow-y-auto">
             <button id="closeRoomModal" class="absolute top-4 right-4 p-2 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors" aria-label="Закрити">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
@@ -153,9 +178,9 @@
                     <div class="h-px flex-1 bg-white/10"></div>
                 </div>
 
-                <div class="flex gap-2">
-                    <input id="roomCodeInput" type="text" maxlength="6" placeholder="КОД" class="flex-1 px-3.5 py-2.5 rounded-2xl bg-white/10 border border-white/15 text-sm text-center tracking-widest uppercase text-white placeholder:text-white/35 focus:outline-none focus:border-amber-400/70">
-                    <button id="joinRoomBtn" class="px-4 py-2.5 rounded-2xl text-sm font-medium bg-white/15 hover:bg-white/25 text-white transition-all active:scale-95">
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input id="roomCodeInput" type="text" maxlength="6" placeholder="КОД" inputmode="latin" autocomplete="off" autocapitalize="characters" class="w-full sm:flex-1 px-3.5 py-2.5 rounded-2xl bg-white/10 border border-white/15 text-center tracking-widest uppercase text-white placeholder:text-white/35 focus:outline-none focus:border-amber-400/70">
+                    <button id="joinRoomBtn" class="w-full sm:w-auto shrink-0 px-4 py-2.5 rounded-2xl text-sm font-medium bg-white/15 hover:bg-white/25 text-white transition-all active:scale-95">
                         Приєднатися
                     </button>
                 </div>
@@ -186,8 +211,8 @@
     </div>
 
     <!-- Нижня мінімалістична панель керування -->
-    <div id="controlPanel" class="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-2xl transition-opacity duration-500">
-        <div class="glass-panel rounded-3xl px-4 py-3 sm:px-6 sm:py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-5">
+    <div id="controlPanel" class="fixed bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-2xl safe-bottom transition-opacity duration-500">
+        <div class="glass-panel rounded-3xl px-3.5 py-2.5 sm:px-6 sm:py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-5">
             
             <!-- Кнопка Підпалити / Загасити -->
             <button id="toggleBtn" class="flex-shrink-0 px-5 py-2.5 rounded-2xl text-sm font-medium transition-all duration-300 flex items-center gap-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-[0_0_20px_rgba(245,158,11,0.4)] active:scale-95">
@@ -442,8 +467,11 @@
         /* =====================================================================
          * ІНІЦІАЛІЗАЦІЯ РОЗМІРІВ, СНІГУ ТА БОКЕ
          * ===================================================================== */
+        const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 640;
+
         function resize() {
-            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const dprCap = isMobileDevice ? 1.5 : 2;
+            const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
             width = window.innerWidth;
             height = window.innerHeight;
             canvas.width = width * dpr;
@@ -461,7 +489,7 @@
         function initAtmosphere() {
             // Сніжинки
             snowflakes = [];
-            const snowCount = Math.min(90, Math.floor((width * height) / 14000));
+            const snowCount = Math.min(isMobileDevice ? 45 : 90, Math.floor((width * height) / (isMobileDevice ? 22000 : 14000)));
             for (let i = 0; i < snowCount; i++) {
                 snowflakes.push({
                     x: Math.random() * width,
@@ -482,7 +510,8 @@
                 'rgba(255, 155, 115, ', // м'який персиковий
                 'rgba(255, 235, 190, '  // кремовий
             ];
-            for (let i = 0; i < 18; i++) {
+            const bokehCount = isMobileDevice ? 9 : 18;
+            for (let i = 0; i < bokehCount; i++) {
                 bokehCircles.push({
                     x: Math.random() * width,
                     y: Math.random() * height,
@@ -494,6 +523,10 @@
                     pulseSpeed: Math.random() * 0.015 + 0.005,
                     phase: Math.random() * Math.PI * 2
                 });
+            }
+            const maxSparks = isMobileDevice ? 380 : 900;
+            if (sparks.length > maxSparks) {
+                sparks.splice(0, sparks.length - maxSparks);
             }
         }
 
@@ -962,7 +995,8 @@
 
             // Постійна генерація іскор та легкого димку поки вогник горить
             if (isLit) {
-                const sparkCount = Math.floor((4 + Math.random() * 5) * intensity);
+                const sparkFactor = isMobileDevice ? 0.65 : 1;
+                const sparkCount = Math.max(1, Math.floor((4 + Math.random() * 5) * intensity * sparkFactor));
                 spawnSparks(sparkCount);
                 if (Math.random() < 0.25) {
                     spawnSmoke();
@@ -1010,7 +1044,7 @@
             drawSparklerStick();
             drawCoreAndSparks();
 
-            requestAnimationFrame(animate);
+            if (!document.hidden) requestAnimationFrame(animate); else setTimeout(() => requestAnimationFrame(animate), 250);
         }
 
         // Запуск при завантаженні сторінки
@@ -1160,8 +1194,8 @@
         import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
         // Вставте сюди ваш Project URL та Publishable/Anon Key з Supabase Dashboard -> Settings -> API
-        const SUPABASE_URL = 'https://eorjispvqbpdsfvgrjbv.supabase.co';
-        const SUPABASE_ANON_KEY = 'sb_publishable__58Y7R5ISUuuenQCuqj3Uw_EJl6jKda';
+        const SUPABASE_URL = 'https://YOUR_PROJECT_REF.supabase.co';
+        const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
 
         const senderId = 'user_' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
 
@@ -1246,7 +1280,8 @@
         function publishMyState(force = false, type = 'state') {
             if (!window.currentRoomCode || !currentChannel) return;
             const now = Date.now();
-            if (!force && type === 'state' && now - lastSentTime < 85) return;
+            const minInterval = isMobileDevice ? 120 : 85;
+            if (!force && type === 'state' && now - lastSentTime < minInterval) return;
             lastSentTime = now;
 
             const payload = type === 'leave'
