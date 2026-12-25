@@ -1027,7 +1027,17 @@
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        // Пряма конфігурація Firebase для проєкту fireben-8a753 (GitHub Pages)
+        const DEFAULT_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyAC062Bhzfsqa7o2h6IoEer1m1ZDMLhj2k",
+            authDomain: "fireben-8a753.firebaseapp.com",
+            projectId: "fireben-8a753",
+            storageBucket: "fireben-8a753.firebasestorage.app",
+            messagingSenderId: "706026159280",
+            appId: "1:706026159280:web:e09c8d8b4df53b60508f75"
+        };
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sparkler-room-v1';
         let db = null;
         let auth = null;
         let userId = null;
@@ -1075,7 +1085,7 @@
                 try {
                     const firebaseConfig = typeof __firebase_config !== 'undefined'
                         ? JSON.parse(__firebase_config)
-                        : null;
+                        : DEFAULT_FIREBASE_CONFIG;
                     if (!firebaseConfig) {
                         throw new Error('Firebase конфігурація не знайдена');
                     }
@@ -1092,7 +1102,7 @@
                     return true;
                 } catch (err) {
                     console.warn('Помилка підключення Firebase:', err);
-                    setRoomStatus('Не вдалося підключитися до сервера кімнати', true);
+                    setRoomStatus(`Помилка: ${err.code || 'не вдалося підключитися'}`, true);
                     authReadyPromise = null;
                     return false;
                 }
