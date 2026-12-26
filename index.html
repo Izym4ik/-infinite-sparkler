@@ -118,6 +118,11 @@
             transform: scale(1.18);
             box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 12px currentColor;
         }
+        /* Меню швидких фраз: прокрутка, якщо не вміщується над клавіатурою */
+        #quickPhrasesMenu {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
     </style>
 </head>
 <body class="text-white antialiased">
@@ -1310,21 +1315,56 @@
             }
 
             if (chatToggleBtn && chatBar && chatInput && chatForm && chatCharCount) {
+                const vv = window.visualViewport || null;
+
+                // Панель чату має стояти над клавіатурою. iOS (і Chrome на Android з resizes-visual)
+                // не піднімає fixed-елементи, тому висоту клавіатури беремо з visualViewport.
+                function placeChatBar() {
+                    const keyboard = vv
+                        ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
+                        : 0;
+                    if (keyboard > 0) {
+                        chatBar.style.bottom = `${keyboard + 12}px`;
+                        // Меню фраз не повинно виходити за видиму частину екрана
+                        quickPhrasesMenu.style.maxHeight = `${Math.max(120, Math.round(vv.height * 0.45))}px`;
+                    } else {
+                        chatBar.style.bottom = '';
+                        quickPhrasesMenu.style.maxHeight = '';
+                    }
+                }
+
+                if (vv) {
+                    vv.addEventListener('resize', placeChatBar);
+                    vv.addEventListener('scroll', placeChatBar);
+                }
+
                 chatToggleBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     const isHidden = chatBar.classList.toggle('hidden');
-                    if (isHidden && quickPhrasesMenu) {
+                    if (isHidden) {
                         quickPhrasesMenu.classList.add('hidden');
-                    } else if (!isHidden && quickPhrasesMenu) {
-                        // Одразу показуємо швидкі фрази без примусового виклику клавіатури
-                        quickPhrasesMenu.classList.remove('hidden');
+                        chatInput.blur();
+                        return;
                     }
+                    quickPhrasesMenu.classList.remove('hidden');
+                    // Фокус ставимо синхронно, всередині жесту користувача (без setTimeout і await).
+                    // Лише так iOS і Android відкривають клавіатуру.
+                    chatInput.focus({ preventScroll: true });
+                    placeChatBar();
                 });
 
-                if (quickPhrasesBtn && quickPhrasesMenu) {
+                // Запасний варіант: якщо подія visualViewport не прийшла, оновлюємо позицію після фокусу
+                chatInput.addEventListener('focus', () => {
+                    placeChatBar();
+                    setTimeout(placeChatBar, 350);
+                });
+
+                if (quickPhrasesBtn) {
+                    // Кнопка лише відкриває меню. Раніше вона перемикала його, і меню,
+                    // яке щойно відкрилося разом із панеллю, одразу закривалося.
                     quickPhrasesBtn.addEventListener('click', (e) => {
                         e.stopPropagation();
-                        quickPhrasesMenu.classList.toggle('hidden');
+                        quickPhrasesMenu.classList.remove('hidden');
                     });
                 }
 
@@ -1344,8 +1384,11 @@
                     }
                     chatInput.value = '';
                     chatCharCount.textContent = `0/${CHAT_MAX_LEN}`;
-                    if (quickPhrasesMenu) quickPhrasesMenu.classList.add('hidden');
+                    quickPhrasesMenu.classList.add('hidden');
                     chatBar.classList.add('hidden');
+                    // Явно згортаємо клавіатуру, бо панель ховається разом із полем
+                    chatInput.blur();
+                    placeChatBar();
                 });
             }
 
