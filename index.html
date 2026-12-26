@@ -1315,8 +1315,9 @@
                     const isHidden = chatBar.classList.toggle('hidden');
                     if (isHidden && quickPhrasesMenu) {
                         quickPhrasesMenu.classList.add('hidden');
-                    } else if (!isHidden) {
-                        chatInput.focus({ preventScroll: true });
+                    } else if (!isHidden && quickPhrasesMenu) {
+                        // Одразу показуємо швидкі фрази без примусового виклику клавіатури
+                        quickPhrasesMenu.classList.remove('hidden');
                     }
                 });
 
