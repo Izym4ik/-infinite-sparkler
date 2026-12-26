@@ -124,6 +124,61 @@
             -webkit-overflow-scrolling: touch;
         }
     </style>
+    <!-- Діагностика без консолі: помилки з'являються поверх екрана -->
+    <script>
+        (function () {
+            let box = null;
+            function showDiagToast(msg) {
+                if (!document.body) {
+                    document.addEventListener('DOMContentLoaded', () => showDiagToast(msg), { once: true });
+                    return;
+                }
+                if (!box) {
+                    box = document.createElement('div');
+                    box.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:100;padding:10px 12px;border-radius:12px;background:rgba(127,29,29,0.92);color:#fecdd3;font:13px/1.4 sans-serif;word-break:break-word;cursor:pointer;';
+                    box.addEventListener('click', () => { box.remove(); box = null; });
+                    document.body.appendChild(box);
+                }
+                box.textContent = msg + ' (натисни, щоб закрити)';
+            }
+            window.showDiagToast = showDiagToast;
+            window.addEventListener('error', (e) => showDiagToast('Помилка: ' + (e.message || 'невідома')));
+            window.addEventListener('unhandledrejection', (e) => {
+                const r = e.reason;
+                showDiagToast('Помилка: ' + ((r && r.message) || String(r) || 'невідома'));
+            });
+            // Запасний обробник натискань. На цьому телефоні клік з кнопок не приходить,
+            // хоча дотик доходить. Події pointer приходять для дотику незалежно від touch-action,
+            // тому коротке натискання на кнопку перетворюємо на клік самі.
+            (function () {
+                let start = null;
+                let lastSynthetic = 0;
+                document.addEventListener('pointerdown', (e) => {
+                    if (e.pointerType === 'mouse') return;
+                    start = { x: e.clientX, y: e.clientY, time: Date.now() };
+                }, true);
+                document.addEventListener('pointermove', (e) => {
+                    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) start = null;
+                }, true);
+                document.addEventListener('pointercancel', () => { start = null; }, true);
+                document.addEventListener('pointerup', (e) => {
+                    if (e.pointerType === 'mouse') return;
+                    const s = start;
+                    start = null;
+                    if (!s || Date.now() - s.time > 500) return;
+                    const el = document.elementFromPoint(e.clientX, e.clientY);
+                    const btn = el && el.closest ? el.closest('button') : null;
+                    if (!btn || btn.disabled) return;
+                    lastSynthetic = Date.now();
+                    btn.click();
+                }, true);
+                // Якщо браузер таки створив свій клік, відкидаємо його, щоб дія не відбулася двічі
+                document.addEventListener('click', (e) => {
+                    if (e.isTrusted && Date.now() - lastSynthetic < 400) e.stopImmediatePropagation();
+                }, true);
+            })();
+        })();
+    </script>
 </head>
 <body class="text-white antialiased">
 
@@ -262,7 +317,7 @@
             </button>
 
             <!-- Кнопка хмаринки-чату (лише коли в кімнаті) -->
-            <button id="chatToggleBtn" class="hidden flex-shrink-0 p-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-amber-200 transition-all duration-200 active:scale-95" aria-label="Сказати" title="Хмаринка з вогника (до 30 символів)">
+            <button id="chatToggleBtn" class="flex-shrink-0 p-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-amber-200 transition-all duration-200 active:scale-95" aria-label="Сказати" title="Хмаринка з вогника (до 30 символів)">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
                 </svg>
@@ -275,6 +330,23 @@
                 </svg>
             </button>
         </div>
+    </div>
+
+    <!-- Компактний рядок вводу хмаринки-повідомлення (до 30 символів) -->
+    <div id="chatBar" class="hidden fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm safe-bottom space-y-2">
+        <!-- Меню швидких фраз (запасний варіант, якщо клавіатура заблокована) -->
+        <div id="quickPhrasesMenu" class="hidden glass-panel rounded-2xl p-2 flex flex-wrap gap-1.5 justify-center"></div>
+
+        <form id="chatForm" class="glass-panel rounded-full px-2.5 py-1.5 flex items-center gap-1.5">
+            <button id="quickPhrasesBtn" type="button" class="px-2.5 py-1.5 rounded-full text-xs font-medium bg-white/10 hover:bg-white/20 text-amber-200 transition-all active:scale-95 shrink-0" title="Швидкі фрази" aria-label="Швидкі фрази">
+                💬
+            </button>
+            <input id="chatInput" type="text" maxlength="30" autocomplete="off" enterkeyhint="send" placeholder="Коротке повідомлення..." class="flex-1 min-w-0 bg-transparent text-white text-sm placeholder:text-white/40 focus:outline-none px-1.5 select-text" style="font-size: 16px; user-select: text; -webkit-user-select: text;">
+            <span id="chatCharCount" class="text-[11px] text-amber-200/70 tabular-nums shrink-0">0/30</span>
+            <button type="submit" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500 hover:bg-amber-400 text-slate-950 transition-all active:scale-95 shrink-0">
+                ✨
+            </button>
+        </form>
     </div>
 
     <script>
@@ -1217,7 +1289,6 @@
                         roomCopyBadge.classList.add('hidden');
                         roomJoinView.classList.remove('hidden');
                         roomActiveView.classList.add('hidden');
-                        if (chatToggleBtn) chatToggleBtn.classList.add('hidden');
                         if (chatBar) chatBar.classList.add('hidden');
                         if (typeof quickPhrasesMenu !== 'undefined' && quickPhrasesMenu) quickPhrasesMenu.classList.add('hidden');
                     }
@@ -1287,6 +1358,15 @@
 
             const quickPhrasesBtn = document.getElementById('quickPhrasesBtn');
             const quickPhrasesMenu = document.getElementById('quickPhrasesMenu');
+            // Надсилає фразу в кімнату. Якщо мережевий модуль не завантажився, показуємо хмаринку локально
+            function sendChatText(text) {
+                if (typeof window.roomSendChat === 'function') {
+                    window.roomSendChat(text);
+                } else {
+                    window.spawnChatBubble(text, window.innerWidth / 2, window.innerHeight * 0.44, 'Друг', 'gold');
+                }
+            }
+
             const QUICK_PHRASES = [
                 'З Новим роком! ✨',
                 'Загадав бажання 🕯️',
@@ -1304,9 +1384,7 @@
                     btn.className = 'px-3 py-1.5 rounded-full text-xs bg-white/10 hover:bg-amber-400/25 text-amber-50 border border-white/10 transition-all active:scale-95';
                     btn.addEventListener('click', (e) => {
                         e.stopPropagation();
-                        if (typeof window.roomSendChat === 'function') {
-                            window.roomSendChat(phrase);
-                        }
+                        sendChatText(phrase);
                         quickPhrasesMenu.classList.add('hidden');
                         if (chatBar) chatBar.classList.add('hidden');
                     });
@@ -1338,19 +1416,23 @@
                     vv.addEventListener('scroll', placeChatBar);
                 }
 
-                chatToggleBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
+                // Одна функція відкриття і закриття панелі
+                function toggleChat() {
                     const isHidden = chatBar.classList.toggle('hidden');
                     if (isHidden) {
                         quickPhrasesMenu.classList.add('hidden');
                         chatInput.blur();
-                        return;
+                    } else {
+                        quickPhrasesMenu.classList.remove('hidden');
+                        // Фокус ставимо синхронно, всередині жесту користувача
+                        chatInput.focus({ preventScroll: true });
+                        placeChatBar();
                     }
-                    quickPhrasesMenu.classList.remove('hidden');
-                    // Фокус ставимо синхронно, всередині жесту користувача (без setTimeout і await).
-                    // Лише так iOS і Android відкривають клавіатуру.
-                    chatInput.focus({ preventScroll: true });
-                    placeChatBar();
+                }
+
+                chatToggleBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleChat();
                 });
 
                 // Запасний варіант: якщо подія visualViewport не прийшла, оновлюємо позицію після фокусу
@@ -1379,9 +1461,7 @@
                     e.stopPropagation();
                     const text = (chatInput.value || '').trim().slice(0, CHAT_MAX_LEN);
                     if (!text) return;
-                    if (typeof window.roomSendChat === 'function') {
-                        window.roomSendChat(text);
-                    }
+                    sendChatText(text);
                     chatInput.value = '';
                     chatCharCount.textContent = `0/${CHAT_MAX_LEN}`;
                     quickPhrasesMenu.classList.add('hidden');
@@ -1392,26 +1472,16 @@
                 });
             }
 
+            // Мережевий модуль (esm.sh) має завантажитися. Якщо ні, кажемо про це на екрані
+            setTimeout(() => {
+                if (typeof window.roomNetworkJoin !== 'function' && window.showDiagToast) {
+                    window.showDiagToast('Модуль кімнат не завантажився (esm.sh). Кімнати недоступні, але «Сказати» і фрази працюють локально.');
+                }
+            }, 8000);
+
             window.roomUi.sync();
         })();
     </script>
-
-    <!-- Компактний рядок вводу хмаринки-повідомлення (до 30 символів) -->
-    <div id="chatBar" class="hidden fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm safe-bottom space-y-2">
-        <!-- Меню швидких фраз (запасний варіант, якщо клавіатура заблокована) -->
-        <div id="quickPhrasesMenu" class="hidden glass-panel rounded-2xl p-2 flex flex-wrap gap-1.5 justify-center"></div>
-
-        <form id="chatForm" class="glass-panel rounded-full px-2.5 py-1.5 flex items-center gap-1.5">
-            <button id="quickPhrasesBtn" type="button" class="px-2.5 py-1.5 rounded-full text-xs font-medium bg-white/10 hover:bg-white/20 text-amber-200 transition-all active:scale-95 shrink-0" title="Швидкі фрази" aria-label="Швидкі фрази">
-                💬
-            </button>
-            <input id="chatInput" type="text" maxlength="30" autocomplete="off" enterkeyhint="send" placeholder="Коротке повідомлення..." class="flex-1 min-w-0 bg-transparent text-white text-sm placeholder:text-white/40 focus:outline-none px-1.5 select-text" style="font-size: 16px; user-select: text; -webkit-user-select: text;">
-            <span id="chatCharCount" class="text-[11px] text-amber-200/70 tabular-nums shrink-0">0/30</span>
-            <button type="submit" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500 hover:bg-amber-400 text-slate-950 transition-all active:scale-95 shrink-0">
-                ✨
-            </button>
-        </form>
-    </div>
 
     <!-- Модуль онлайн-кімнати (Supabase Realtime Broadcast, без Firebase Auth) -->
     <script type="module">
