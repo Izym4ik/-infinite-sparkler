@@ -46,7 +46,10 @@
             padding-bottom: max(1rem, env(safe-area-inset-bottom));
         }
 
-        #roomModal input {
+        #roomModal input,
+        #chatBar,
+        #chatBar * {
+            touch-action: manipulation;
             user-select: text;
             -webkit-user-select: text;
             font-size: 16px; /* Запобігає авто-зуму iOS/Android Chrome */
@@ -1279,9 +1282,19 @@
                     e.stopPropagation();
                     const isHidden = chatBar.classList.toggle('hidden');
                     if (!isHidden) {
-                        setTimeout(() => chatInput.focus(), 50);
+                        chatInput.focus({ preventScroll: true });
                     }
                 });
+
+                const focusChatInput = (e) => {
+                    e.stopPropagation();
+                    if (document.activeElement !== chatInput) {
+                        chatInput.focus({ preventScroll: true });
+                    }
+                };
+                chatInput.addEventListener('pointerdown', focusChatInput, { passive: true });
+                chatInput.addEventListener('touchstart', focusChatInput, { passive: true });
+                chatBar.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
 
                 chatInput.addEventListener('input', () => {
                     chatCharCount.textContent = `${chatInput.value.length}/${CHAT_MAX_LEN}`;
@@ -1306,7 +1319,7 @@
     </script>
 
     <!-- Компактний рядок вводу хмаринки-повідомлення (до 30 символів) -->
-    <div id="chatBar" class="hidden fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-sm safe-bottom">
+    <div id="chatBar" class="hidden fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-sm safe-bottom">
         <form id="chatForm" class="glass-panel rounded-full px-3 py-1.5 flex items-center gap-2">
             <input id="chatInput" type="text" maxlength="30" autocomplete="off" placeholder="Коротке повідомлення..." class="flex-1 bg-transparent text-white text-sm placeholder:text-white/40 focus:outline-none px-2 select-text" style="font-size: 16px; user-select: text; -webkit-user-select: text;">
             <span id="chatCharCount" class="text-[11px] text-amber-200/70 tabular-nums shrink-0">0/30</span>
@@ -1321,7 +1334,7 @@
         import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
         // Вставте сюди ваш Project URL та Publishable/Anon Key з Supabase Dashboard -> Settings -> API
-        const SUPABASE_URL = 'https://eorjispvqbpdsfvgrjbv.supabase.co';
+        const SUPABASE_URL = 'https://eorjispvqbpdsfvgrjbv.supabase.co/rest/v1/';
         const SUPABASE_ANON_KEY = 'sb_publishable__58Y7R5ISUuuenQCuqj3Uw_EJl6jKda';
 
         const senderId = 'user_' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
