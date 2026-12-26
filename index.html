@@ -251,6 +251,13 @@
                 </svg>
             </button>
 
+            <!-- Кнопка хмаринки-чату (лише коли в кімнаті) -->
+            <button id="chatToggleBtn" class="hidden flex-shrink-0 p-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-amber-200 transition-all duration-200 active:scale-95" aria-label="Сказати" title="Хмаринка з вогника (до 30 символів)">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                </svg>
+            </button>
+
             <!-- Кнопка «На весь екран» (режим лише вогника) -->
             <button id="fullscreenBtn" class="flex-shrink-0 p-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-slate-200 transition-all duration-200 active:scale-95" aria-label="На весь екран" title="На весь екран — лише вогник">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -307,6 +314,35 @@
         const remotePeers = new Map();
         const PEER_TIMEOUT_MS = 15000;
         window.onRoomStateChange = null;
+
+        // Вспливаючі хмаринки-повідомлення з вогників
+        const chatBubbles = [];
+        const CHAT_MAX_LEN = 30;
+        const CHAT_DURATION_MS = 4200;
+        const MAX_CHAT_BUBBLES = 6;
+
+        const chatToggleBtn = document.getElementById('chatToggleBtn');
+        const chatBar = document.getElementById('chatBar');
+        const chatForm = document.getElementById('chatForm');
+        const chatInput = document.getElementById('chatInput');
+        const chatCharCount = document.getElementById('chatCharCount');
+
+        window.spawnChatBubble = function (text, x, y, author = '', themeName = 'gold') {
+            const clean = String(text || '').trim().slice(0, CHAT_MAX_LEN);
+            if (!clean) return;
+            chatBubbles.push({
+                text: clean,
+                author: String(author || '').slice(0, 12),
+                x: Math.max(70, Math.min(width - 70, x)),
+                y: Math.max(90, Math.min(height - 110, y - 24)),
+                theme: themeName || 'gold',
+                createdAt: Date.now(),
+                duration: CHAT_DURATION_MS
+            });
+            if (chatBubbles.length > MAX_CHAT_BUBBLES) {
+                chatBubbles.splice(0, chatBubbles.length - MAX_CHAT_BUBBLES);
+            }
+        };
 
         // Палітри кольорів іскор
         const THEMES = {
@@ -953,6 +989,55 @@
             ctx.globalAlpha = 1;
         }
 
+        function drawChatBubbles() {
+            const now = Date.now();
+            for (let i = chatBubbles.length - 1; i >= 0; i--) {
+                const b = chatBubbles[i];
+                const age = now - b.createdAt;
+                if (age >= b.duration) {
+                    chatBubbles.splice(i, 1);
+                    continue;
+                }
+                const progress = age / b.duration;
+                const riseY = b.y - progress * 85;
+                // Плавна поява (0..0.12) і згасання (0.7..1)
+                let alpha = 1;
+                if (progress < 0.12) alpha = progress / 0.12;
+                else if (progress > 0.7) alpha = (1 - progress) / 0.3;
+
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+                ctx.font = '500 13px Inter, sans-serif';
+                const textWidth = ctx.measureText(b.text).width;
+                const padX = 12;
+                const boxW = Math.min(width - 28, textWidth + padX * 2);
+                const boxH = 30;
+                const drawX = Math.max(14, Math.min(width - boxW - 14, b.x - boxW / 2));
+                const drawY = Math.max(18, riseY - boxH);
+
+                // Колір акценту рамки під вогник
+                const themeObj = THEMES[b.theme] || THEMES.gold;
+                const strokeColor = themeObj.glow + '0.65)';
+
+                // Скляна хмаринка
+                ctx.fillStyle = 'rgba(15, 20, 35, 0.78)';
+                ctx.strokeStyle = strokeColor;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.roundRect(drawX, drawY, boxW, boxH, 15);
+                ctx.fill();
+                ctx.stroke();
+
+                // Текст повідомлення
+                ctx.fillStyle = '#fffbeb';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(b.text, drawX + boxW / 2, drawY + boxH / 2 + 0.5, boxW - 16);
+
+                ctx.restore();
+            }
+        }
+
         function drawSmoke() {
             for (let i = smokeParticles.length - 1; i >= 0; i--) {
                 const sm = smokeParticles[i];
@@ -1043,6 +1128,7 @@
             });
             drawSparklerStick();
             drawCoreAndSparks();
+            drawChatBubbles();
 
             if (!document.hidden) requestAnimationFrame(animate); else setTimeout(() => requestAnimationFrame(animate), 250);
         }
@@ -1114,12 +1200,15 @@
                         activeRoomCode.textContent = code;
                         roomJoinView.classList.add('hidden');
                         roomActiveView.classList.remove('hidden');
+                        if (chatToggleBtn) chatToggleBtn.classList.remove('hidden');
                     } else {
                         roomDot.className = 'w-2 h-2 rounded-full bg-slate-400';
                         roomBtnLabel.textContent = 'Кімната';
                         roomCopyBadge.classList.add('hidden');
                         roomJoinView.classList.remove('hidden');
                         roomActiveView.classList.add('hidden');
+                        if (chatToggleBtn) chatToggleBtn.classList.add('hidden');
+                        if (chatBar) chatBar.classList.add('hidden');
                     }
                 }
             };
@@ -1185,9 +1274,47 @@
                 handleCopyCode();
             });
 
+            if (chatToggleBtn && chatBar && chatInput && chatForm && chatCharCount) {
+                chatToggleBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const isHidden = chatBar.classList.toggle('hidden');
+                    if (!isHidden) {
+                        setTimeout(() => chatInput.focus(), 50);
+                    }
+                });
+
+                chatInput.addEventListener('input', () => {
+                    chatCharCount.textContent = `${chatInput.value.length}/${CHAT_MAX_LEN}`;
+                });
+
+                chatForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const text = (chatInput.value || '').trim().slice(0, CHAT_MAX_LEN);
+                    if (!text) return;
+                    if (typeof window.roomSendChat === 'function') {
+                        window.roomSendChat(text);
+                    }
+                    chatInput.value = '';
+                    chatCharCount.textContent = `0/${CHAT_MAX_LEN}`;
+                    chatBar.classList.add('hidden');
+                });
+            }
+
             window.roomUi.sync();
         })();
     </script>
+
+    <!-- Компактний рядок вводу хмаринки-повідомлення (до 30 символів) -->
+    <div id="chatBar" class="hidden fixed bottom-20 sm:bottom-24 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-sm safe-bottom">
+        <form id="chatForm" class="glass-panel rounded-full px-3 py-1.5 flex items-center gap-2">
+            <input id="chatInput" type="text" maxlength="30" autocomplete="off" placeholder="Коротке повідомлення..." class="flex-1 bg-transparent text-white text-sm placeholder:text-white/40 focus:outline-none px-2 select-text" style="font-size: 16px; user-select: text; -webkit-user-select: text;">
+            <span id="chatCharCount" class="text-[11px] text-amber-200/70 tabular-nums shrink-0">0/30</span>
+            <button type="submit" class="px-3 py-1.5 rounded-full text-xs font-medium bg-amber-500 hover:bg-amber-400 text-slate-950 transition-all active:scale-95 shrink-0">
+                ✨
+            </button>
+        </form>
+    </div>
 
     <!-- Модуль онлайн-кімнати (Supabase Realtime Broadcast, без Firebase Auth) -->
     <script type="module">
@@ -1349,6 +1476,16 @@
                 upsertRemotePeer(data.senderId, data);
             });
 
+            currentChannel.on('broadcast', { event: 'chat' }, ({ payload }) => {
+                const data = payload || {};
+                if (!data.text || data.senderId === senderId) return;
+                const peer = remotePeers.get(data.senderId);
+                const px = peer ? peer.tipX : (typeof data.nx === 'number' ? data.nx * width : width / 2);
+                const py = peer ? peer.tipY : (typeof data.ny === 'number' ? data.ny * height : height * 0.44);
+                const pTheme = peer ? peer.theme : (data.theme || 'gold');
+                window.spawnChatBubble(data.text, px, py, data.name || 'Друг', pTheme);
+            });
+
             currentChannel.subscribe((status, err) => {
                 if (status === 'SUBSCRIBED') {
                     window.roomUi.setStatus(`Ти в кімнаті ${cleanCode}`);
@@ -1401,8 +1538,33 @@
             window.roomUi.setStatus('Ти вийшов із кімнати');
         }
 
+        function sendChat(text) {
+            const clean = String(text || '').trim().slice(0, CHAT_MAX_LEN);
+            if (!clean) return;
+            // Показуємо хмаринку одразу над своїм вогником
+            window.spawnChatBubble(clean, sparkler.tipX, sparkler.tipY, getPlayerName(), currentTheme);
+
+            if (!window.currentRoomCode || !currentChannel) return;
+            currentChannel.send({
+                type: 'broadcast',
+                event: 'chat',
+                payload: {
+                    senderId,
+                    name: getPlayerName(),
+                    text: clean,
+                    nx: Number((sparkler.tipX / Math.max(1, width)).toFixed(4)),
+                    ny: Number((sparkler.tipY / Math.max(1, height)).toFixed(4)),
+                    theme: currentTheme,
+                    updatedAt: Date.now()
+                }
+            }).catch((err) => {
+                console.warn('Supabase chat broadcast error:', err);
+            });
+        }
+
         window.roomNetworkJoin = joinRoom;
         window.roomNetworkLeave = leaveRoom;
+        window.roomSendChat = sendChat;
 
         // Відправка позиції під час руху курсора / пальця
         canvas.addEventListener('mousemove', () => {
